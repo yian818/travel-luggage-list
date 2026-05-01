@@ -29,6 +29,7 @@
           :key="category.id"
           :class="['category-tab', { active: currentCategory === category.id }]"
           @click="handleCategoryChange(category.id)"
+          @contextmenu.prevent="showCategoryMenu(category)"
         >
           {{ category.name }}
           <span v-if="category.id !== 'all'" class="tab-count">
@@ -46,7 +47,7 @@
           <span class="card-count">
             {{ filteredItems.length }} 件物品
             <span v-if="filteredItems.length > 0" class="completion-badge">
-              ({{ getFilteredCompletedCount() }}/{{ filteredItems.length }}已完成)
+              ({{ getFilteredCompletedCount() }}/{{ filteredItems.length }})
             </span>
           </span>
         </div>
@@ -105,7 +106,11 @@
             type="text"
             placeholder="例如：护照、手机充电器..."
             @keyup.enter="addItem"
+            @input="checkDuplicate"
           />
+          <div v-if="duplicateWarning" class="warning-text">
+            {{ duplicateWarning }}
+          </div>
         </div>
         <div class="form-group">
           <label>分类</label>
@@ -117,7 +122,9 @@
         </div>
         <div class="modal-actions">
           <button class="btn btn-cancel" @click="closeAddItemModal">取消</button>
-          <button class="btn btn-primary" @click="addItem">添加</button>
+          <button class="btn btn-primary" @click="addItem">
+            {{ duplicateWarning ? '仍要添加' : '添加' }}
+          </button>
         </div>
       </div>
     </div>
@@ -142,6 +149,26 @@
       </div>
     </div>
 
+    <div
+      v-if="showDeleteCategoryModal"
+      class="modal-overlay"
+      @click.self="closeDeleteCategoryModal"
+    >
+      <div class="modal-content">
+        <h3 class="modal-title">确认删除</h3>
+        <p class="delete-warning-text">
+          确定要删除分类「{{ categoryToDelete?.name }}」吗？
+          <span v-if="getCategoryCount(categoryToDelete?.id) > 0">
+            该分类下的 {{ getCategoryCount(categoryToDelete?.id) }} 个物品将被移至「未分类」。
+          </span>
+        </p>
+        <div class="modal-actions">
+          <button class="btn btn-cancel" @click="closeDeleteCategoryModal">取消</button>
+          <button class="btn btn-primary danger" @click="confirmDeleteCategory">删除</button>
+        </div>
+      </div>
+    </div>
+
     <div v-if="showToast" class="toast" :class="toastType">
       {{ toastMessage }}
     </div>
@@ -152,12 +179,15 @@
 import Sortable from 'sortablejs';
 const STORAGE_KEY_ITEMS = 'luggage_items_v2';
 const STORAGE_KEY_CATEGORIES = 'luggage_categories_v2';
-const categories = ref([
- { id: 'all', name: '全部' },
+const DEFAULT_CATEGORIES = [
  { id: 'clothing', name: '衣物' },
  { id: 'digital', name: '数码产品' },
  { id: 'documents', name: '证件文件' },
  { id: 'toiletries', name: '洗漱用品' },
+];
+const categories = ref([
+ { id: 'all', name: '全部' },
+ ...DEFAULT_CATEGORIES,
 ]);
 const items = ref([
  { id: 1, name: '护照', category: 'documents', completed: false },
@@ -168,6 +198,8 @@ const items = ref([
 const currentCategory = ref('all');
 const showAddItemModal = ref(false);
 const showAddCategoryModal = ref(false);
+const showDeleteCategoryModal = ref(false);
+const categoryToDelete = ref(null);
 const newItemName = ref('');
 const newItemCategory = ref('clothing');
 const newCategoryName = ref('');
@@ -178,19 +210,16 @@ const draggingId = ref(null);
 const showToast = ref(false);
 const toastMessage = ref('');
 const toastType = ref('success');
+const duplicateWarning = ref('');
 let sortableInstance = null;
-const selectableCategories = computed(() => {
- return categories.value.filter((c) => c.id !== 'all');
-});
+const selectableCategories = computed(() => categories.value.filter((c) => c.id !== 'all'));
 const filteredItems = computed(() => {
- if (currentCategory.value === 'all') {
+ if (currentCategory.value === 'all')
  return items.value;
- }
  return items.value.filter((item) => item.category === currentCategory.value);
 });
 const totalItems = computed(() => items.value.length);
 const completedItems = computed(() => items.value.filter((item) => item.completed).length);
-const remainingItems = computed(() => totalItems.value - completedItems.value);
 const completionRate = computed(() => {
  if (totalItems.value === 0)
  return 0;
@@ -207,14 +236,17 @@ const emptyStateText = computed(() => {
  return `当前分类暂无物品，点击上方按钮添加`;
 });
 const getCategoryCount = (categoryId) => {
+ if (!categoryId)
+ return 0;
  return items.value.filter((item) => item.category === categoryId).length;
 };
-const getFilteredCompletedCount = () => {
- return filteredItems.value.filter((item) => item.completed).length;
-};
+const getFilteredCompletedCount = () => filteredItems.value.filter((item) => item.completed).length;
 const getCategoryName = (categoryId) => {
  const category = categories.value.find((c) => c.id === categoryId);
- return category ? category.name : '';
+ return category ? category.name : '未分类';
+};
+const isDefaultCategory = (categoryId) => {
+ return DEFAULT_CATEGORIES.some((c) => c.id === categoryId);
 };
 const showToastMessage = (message, type = 'success') => {
  toastMessage.value = message;
@@ -224,10 +256,41 @@ const showToastMessage = (message, type = 'success') => {
  showToast.value = false;
  }, 2000);
 };
+const checkDuplicate = () => {
+ const name = newItemName.value.trim();
+ if (!name) {
+ duplicateWarning.value = '';
+ return;
+ }
+ const normalize = (str) => str.toLowerCase().trim();
+ const existing = items.value.find((item) => normalize(item.name) === normalize(name));
+ if (existing) {
+ const catName = getCategoryName(existing.category);
+ if (existing.completed) {
+ duplicateWarning.value = `「${name}」已存在于「${catName}」分类（已整理）`;
+ }
+ else {
+ duplicateWarning.value = `「${name}」已存在于「${catName}」分类`;
+ }
+ }
+ else {
+ duplicateWarning.value = '';
+ }
+};
 const handleCategoryChange = (categoryId) => {
  if (currentCategory.value === categoryId)
  return;
  currentCategory.value = categoryId;
+};
+const showCategoryMenu = (category) => {
+ if (category.id === 'all')
+ return;
+ if (isDefaultCategory(category.id)) {
+ showToastMessage('默认分类不可删除', 'warning');
+ return;
+ }
+ categoryToDelete.value = category;
+ showDeleteCategoryModal.value = true;
 };
 const toggleItem = (item) => {
  item.completed = !item.completed;
@@ -235,6 +298,8 @@ const toggleItem = (item) => {
 };
 const openAddItemModal = () => {
  showAddItemModal.value = true;
+ newItemCategory.value = currentCategory.value === 'all' ? 'clothing' : currentCategory.value;
+ duplicateWarning.value = '';
  nextTick(() => {
  itemInputRef.value?.focus();
  });
@@ -242,6 +307,7 @@ const openAddItemModal = () => {
 const closeAddItemModal = () => {
  showAddItemModal.value = false;
  newItemName.value = '';
+ duplicateWarning.value = '';
 };
 const addItem = () => {
  const name = newItemName.value.trim();
@@ -258,9 +324,6 @@ const addItem = () => {
  items.value.push(item);
  showToastMessage(`已添加「${name}」`);
  closeAddItemModal();
- nextTick(() => {
- initSortable(true);
- });
 };
 const deleteItem = (item) => {
  const index = items.value.findIndex((i) => i.id === item.id);
@@ -284,19 +347,40 @@ const addCategory = () => {
  showToastMessage('分类已存在', 'error');
  return;
  }
- categories.value.push({
- id: newId,
- name,
- });
+ categories.value.push({ id: newId, name });
  showToastMessage(`已添加分类「${name}」`);
  closeAddCategoryModal();
 };
-const initSortable = (force = false) => {
- if (sortableInstance && !force) {
+const closeDeleteCategoryModal = () => {
+ showDeleteCategoryModal.value = false;
+ categoryToDelete.value = null;
+};
+const confirmDeleteCategory = () => {
+ if (!categoryToDelete.value)
  return;
+ const categoryId = categoryToDelete.value.id;
+ const categoryName = categoryToDelete.value.name;
+ items.value.forEach((item) => {
+ if (item.category === categoryId) {
+ item.category = 'uncategorized';
  }
+ });
+ const hasUncategorized = categories.value.some((c) => c.id === 'uncategorized');
+ if (!hasUncategorized) {
+ categories.value.push({ id: 'uncategorized', name: '未分类' });
+ }
+ const index = categories.value.findIndex((c) => c.id === categoryId);
+ if (index > -1) {
+ categories.value.splice(index, 1);
+ }
+ if (currentCategory.value === categoryId) {
+ currentCategory.value = 'all';
+ }
+ showToastMessage(`已删除分类「${categoryName}」`);
+ closeDeleteCategoryModal();
+};
+const initSortable = () => {
  if (sortableInstance) {
- sortableInstance.option('disabled', true);
  sortableInstance.destroy();
  sortableInstance = null;
  }
@@ -304,14 +388,14 @@ const initSortable = (force = false) => {
  if (!listRef.value)
  return;
  sortableInstance = Sortable.create(listRef.value, {
- animation: 200,
+ animation: 180,
  ghostClass: 'dragging',
  dragClass: 'drag-class',
- chosenClass: 'chosen',
  handle: '.item-name',
- delay: 150,
+ delay: 120,
  delayOnTouchOnly: true,
  touchStartThreshold: 3,
+ preventOnFilter: true,
  onStart(evt) {
  const itemEl = evt.item;
  const itemId = parseInt(itemEl.getAttribute('data-id'));
@@ -325,24 +409,31 @@ const initSortable = (force = false) => {
  }
  const activeCategory = currentCategory.value;
  const currentItems = activeCategory === 'all'
- ? items.value
+ ? [...items.value]
  : items.value.filter((item) => item.category === activeCategory);
  const movedItem = currentItems[oldIndex];
- const allItems = [...items.value];
- const sourceIndex = allItems.findIndex((item) => item.id === movedItem.id);
- allItems.splice(sourceIndex, 1);
- const targetIndex = allItems
- .map((item) => activeCategory === 'all' || item.category === activeCategory)
- .reduce((acc, match, idx) => {
- if (match && acc.count <= newIndex) {
- acc.finalIdx = idx;
- acc.count++;
+ if (!movedItem)
+ return;
+ const newItems = [...items.value];
+ const sourceIdx = newItems.findIndex((item) => item.id === movedItem.id);
+ const [item] = newItems.splice(sourceIdx, 1);
+ let targetIdx = 0;
+ let matchedCount = 0;
+ for (let i = 0; i < newItems.length; i++) {
+ const item2 = newItems[i];
+ if (activeCategory === 'all' || item2.category === activeCategory) {
+ if (matchedCount === newIndex) {
+ targetIdx = i;
+ break;
  }
- return acc;
- }, { count: 0, finalIdx: allItems.length }).finalIdx;
- allItems.splice(targetIndex, 0, movedItem);
- items.value = allItems;
- showToastMessage('排序已更新');
+ matchedCount++;
+ }
+ }
+ if (targetIdx === 0 && newIndex > 0) {
+ targetIdx = newItems.length;
+ }
+ newItems.splice(targetIdx, 0, item);
+ items.value = newItems;
  },
  });
  });
@@ -351,23 +442,27 @@ const loadFromStorage = () => {
  try {
  const savedItems = localStorage.getItem(STORAGE_KEY_ITEMS);
  const savedCategories = localStorage.getItem(STORAGE_KEY_CATEGORIES);
+ let hasData = false;
  if (savedItems) {
  const parsedItems = JSON.parse(savedItems);
  if (Array.isArray(parsedItems)) {
  items.value = parsedItems;
+ hasData = true;
  }
  }
  if (savedCategories) {
  const parsedCategories = JSON.parse(savedCategories);
  if (Array.isArray(parsedCategories)) {
  categories.value = [{ id: 'all', name: '全部' }, ...parsedCategories];
+ hasData = true;
  }
  }
+ if (hasData) {
  showToastMessage('数据已恢复', 'info');
+ }
  }
  catch (e) {
  console.error('Failed to load data from storage:', e);
- showToastMessage('数据恢复失败，使用默认数据', 'warning');
  }
 };
 const saveToStorage = () => {
@@ -381,8 +476,8 @@ const saveToStorage = () => {
  showToastMessage('数据保存失败', 'error');
  }
 };
-watch(items, saveToStorage, { deep: true });
-watch(categories, saveToStorage, { deep: true });
+watch(items, saveToStorage, { deep: true, flush: 'post' });
+watch(categories, saveToStorage, { deep: true, flush: 'post' });
 onMounted(() => {
  loadFromStorage();
  initSortable();
@@ -397,30 +492,26 @@ onUnmounted(() => {
 <style scoped>
 .list-enter-active,
 .list-leave-active {
-  transition: all 0.3s ease;
+  transition: all 0.25s ease;
 }
 
 .list-enter-from {
   opacity: 0;
-  transform: translateX(-30px);
+  transform: translateX(-20px);
 }
 
 .list-leave-to {
   opacity: 0;
-  transform: translateX(30px);
+  transform: translateX(20px);
 }
 
 .list-move {
-  transition: transform 0.3s ease;
+  transition: transform 0.2s ease;
 }
 
 .drag-class {
-  opacity: 0.8;
-  transform: scale(1.02);
-}
-
-.chosen {
-  transform: scale(1.02);
+  opacity: 0.85;
+  transform: scale(1.01);
 }
 
 .tab-count {
@@ -437,13 +528,45 @@ onUnmounted(() => {
   border-radius: 12px;
   font-size: 0.75rem;
   color: #666;
-  margin-right: 10px;
+  margin-right: 8px;
 }
 
 .completion-badge {
   font-size: 0.8rem;
   color: #667eea;
   font-weight: 500;
+}
+
+.warning-text {
+  color: #f59e0b;
+  font-size: 0.8rem;
+  margin-top: 6px;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.warning-text::before {
+  content: '⚠️';
+}
+
+.delete-warning-text {
+  color: #666;
+  font-size: 0.95rem;
+  line-height: 1.6;
+}
+
+.delete-warning-text span {
+  color: #ef4444;
+  font-weight: 500;
+}
+
+.btn.danger {
+  background: linear-gradient(135deg, #ef4444 0%, #dc2626 100%);
+}
+
+.btn.danger:hover {
+  box-shadow: 0 4px 12px rgba(239, 68, 68, 0.4);
 }
 
 .toast {
@@ -453,7 +576,7 @@ onUnmounted(() => {
   transform: translateX(-50%);
   background: #333;
   color: white;
-  padding: 12px 24px;
+  padding: 10px 20px;
   border-radius: 8px;
   font-size: 0.9rem;
   z-index: 2000;
