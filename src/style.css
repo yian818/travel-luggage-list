@@ -9,6 +9,8 @@ body {
   background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
   min-height: 100vh;
   padding: 20px;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
 }
 
 #app {
@@ -26,6 +28,7 @@ header h1 {
   font-size: 2rem;
   margin-bottom: 10px;
   font-weight: 700;
+  text-shadow: 0 2px 4px rgba(0, 0, 0, 0.1);
 }
 
 header p {
@@ -39,6 +42,11 @@ header p {
   padding: 20px;
   margin-bottom: 20px;
   box-shadow: 0 10px 40px rgba(0, 0, 0, 0.1);
+  transition: transform 0.2s, box-shadow 0.2s;
+}
+
+.card:hover {
+  box-shadow: 0 12px 45px rgba(0, 0, 0, 0.12);
 }
 
 .card-header {
@@ -46,6 +54,8 @@ header p {
   justify-content: space-between;
   align-items: center;
   margin-bottom: 15px;
+  flex-wrap: wrap;
+  gap: 10px;
 }
 
 .card-title {
@@ -75,11 +85,16 @@ header p {
   align-items: center;
   gap: 6px;
   transition: transform 0.2s, box-shadow 0.2s;
+  white-space: nowrap;
 }
 
 .add-btn:hover {
   transform: translateY(-2px);
   box-shadow: 0 4px 12px rgba(102, 126, 234, 0.4);
+}
+
+.add-btn:active {
+  transform: translateY(-1px);
 }
 
 .add-btn svg {
@@ -89,6 +104,7 @@ header p {
 
 .luggage-list {
   list-style: none;
+  padding-left: 0;
 }
 
 .luggage-item {
@@ -98,8 +114,25 @@ header p {
   background: #f8f9fa;
   border-radius: 10px;
   margin-bottom: 8px;
-  transition: all 0.2s;
+  transition: all 0.2s ease;
   cursor: grab;
+  position: relative;
+  overflow: hidden;
+}
+
+.luggage-item::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: 0;
+  bottom: 0;
+  width: 4px;
+  background: transparent;
+  transition: background 0.2s;
+}
+
+.luggage-item:hover::before {
+  background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
 }
 
 .luggage-item:hover {
@@ -131,7 +164,12 @@ header p {
   align-items: center;
   justify-content: center;
   flex-shrink: 0;
-  transition: all 0.2s;
+  transition: all 0.2s ease;
+  background: white;
+}
+
+.item-checkbox:hover {
+  border-color: #667eea;
 }
 
 .item-checkbox.checked {
@@ -144,6 +182,8 @@ header p {
   height: 12px;
   color: white;
   display: none;
+  stroke-linecap: round;
+  stroke-linejoin: round;
 }
 
 .item-checkbox.checked svg {
@@ -154,6 +194,8 @@ header p {
   flex: 1;
   font-size: 0.9375rem;
   color: #333;
+  user-select: none;
+  padding-right: 8px;
 }
 
 .item-delete {
@@ -161,9 +203,11 @@ header p {
   border: none;
   color: #ccc;
   cursor: pointer;
-  padding: 4px;
+  padding: 6px;
   opacity: 0;
-  transition: opacity 0.2s;
+  transition: opacity 0.2s, color 0.2s;
+  flex-shrink: 0;
+  border-radius: 6px;
 }
 
 .luggage-item:hover .item-delete {
@@ -172,6 +216,7 @@ header p {
 
 .item-delete:hover {
   color: #e74c3c;
+  background: #ffebee;
 }
 
 .item-delete svg {
@@ -191,6 +236,16 @@ header p {
   justify-content: center;
   z-index: 1000;
   padding: 20px;
+  animation: fadeIn 0.2s ease;
+}
+
+@keyframes fadeIn {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
 }
 
 .modal-content {
@@ -199,6 +254,18 @@ header p {
   width: 100%;
   max-width: 400px;
   padding: 24px;
+  animation: slideUp 0.3s ease;
+}
+
+@keyframes slideUp {
+  from {
+    opacity: 0;
+    transform: translateY(20px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
 }
 
 .modal-title {
@@ -227,13 +294,19 @@ header p {
   border: 2px solid #e0e0e0;
   border-radius: 8px;
   font-size: 0.9375rem;
-  transition: border-color 0.2s;
+  transition: border-color 0.2s, box-shadow 0.2s;
+  background: white;
 }
 
 .form-group input:focus,
 .form-group select:focus {
   outline: none;
   border-color: #667eea;
+  box-shadow: 0 0 0 3px rgba(102, 126, 234, 0.1);
+}
+
+.form-group input::placeholder {
+  color: #bbb;
 }
 
 .modal-actions {
@@ -272,12 +345,21 @@ header p {
   box-shadow: 0 4px 12px rgba(102, 126, 234, 0.4);
 }
 
+.btn-primary:active {
+  transform: translateY(-1px);
+}
+
 .category-tabs {
   display: flex;
   gap: 8px;
   margin-bottom: 16px;
   overflow-x: auto;
   padding-bottom: 8px;
+  scrollbar-width: none;
+}
+
+.category-tabs::-webkit-scrollbar {
+  display: none;
 }
 
 .category-tab {
@@ -289,6 +371,13 @@ header p {
   cursor: pointer;
   white-space: nowrap;
   transition: all 0.2s;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.category-tab:hover {
+  background: #e0e0e0;
 }
 
 .category-tab.active {
@@ -296,12 +385,9 @@ header p {
   color: white;
 }
 
-.category-tab:hover {
-  background: #e0e0e0;
-}
-
 .category-tab.active:hover {
   background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+  transform: translateY(-1px);
 }
 
 .add-category-btn {
@@ -312,11 +398,14 @@ header p {
   font-size: 0.875rem;
   color: #999;
   cursor: pointer;
+  white-space: nowrap;
+  transition: all 0.2s;
 }
 
 .add-category-btn:hover {
   border-color: #667eea;
   color: #667eea;
+  background: rgba(102, 126, 234, 0.05);
 }
 
 .empty-state {
@@ -334,6 +423,7 @@ header p {
 
 .empty-state p {
   font-size: 0.9375rem;
+  line-height: 1.5;
 }
 
 .stats-bar {
@@ -354,12 +444,12 @@ header p {
   font-size: 1.5rem;
   font-weight: 700;
   color: #667eea;
+  margin-bottom: 2px;
 }
 
 .stat-label {
   font-size: 0.75rem;
   color: #999;
-  margin-top: 2px;
 }
 
 @media (max-width: 480px) {
@@ -377,6 +467,8 @@ header p {
 
   .luggage-item {
     padding: 10px 12px;
+    flex-wrap: wrap;
+    gap: 8px;
   }
 
   .item-checkbox {
@@ -386,5 +478,39 @@ header p {
 
   .modal-content {
     padding: 20px;
+  }
+
+  .card-header {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+
+  .add-btn {
+    width: 100%;
+    justify-content: center;
+  }
+}
+
+@media (max-width: 360px) {
+  .stats-bar {
+    flex-direction: column;
+    gap: 10px;
+  }
+
+  .stat-item {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    text-align: left;
+    padding: 8px 0;
+    border-bottom: 1px solid #eee;
+  }
+
+  .stat-item:last-child {
+    border-bottom: none;
+  }
+
+  .stat-value {
+    font-size: 1.25rem;
   }
 }
